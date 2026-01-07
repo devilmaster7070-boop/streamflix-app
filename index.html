@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>StreamFlix Pro</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* --- NETFLIX STYLE CSS --- */
+        :root { --primary: #db0000; --dark: #000; --card: #141414; }
+        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; margin: 0; background: var(--dark); color: white; padding-bottom: 80px; -webkit-tap-highlight-color: transparent; }
+        
+        /* Header */
+        header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent); position: sticky; top: 0; z-index: 50; }
+        .logo { color: var(--primary); font-size: 24px; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+        
+        /* Tabs */
+        .tabs { display: flex; gap: 15px; overflow-x: auto; padding: 10px 20px; scrollbar-width: none; }
+        .tab-btn { background: transparent; color: #fff; padding: 5px 10px; border: 1px solid #aaa; border-radius: 20px; font-size: 12px; white-space: nowrap; opacity: 0.8; }
+        .tab-btn.active { background: white; color: black; border-color: white; font-weight: bold; opacity: 1; }
+
+        /* Movie Grid */
+        .container { padding: 10px; }
+        .section-title { font-size: 15px; margin: 15px 10px; font-weight: bold; color: #e5e5e5; }
+        .movie-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } /* Netflix uses 3 cols on mobile */
+        
+        .movie-card { background: var(--card); border-radius: 4px; overflow: hidden; position: relative; aspect-ratio: 2/3; }
+        .movie-card img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.4s; }
+        .movie-card img.loaded { opacity: 1; }
+        
+        /* Netflix Play Icon on Card */
+        .card-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.3); display: flex; justify-content: center; align-items: center; opacity: 0; transition: 0.2s; }
+        .movie-card:active .card-overlay { opacity: 1; }
+
+        /* --- NETFLIX VIDEO PLAYER --- */
+        #videoContainer { display: none; position: fixed; inset: 0; background: black; z-index: 5000; flex-direction: column; justify-content: center; }
+        .video-wrapper { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; }
+        video { width: 100%; height: 100%; object-fit: contain; }
+        
+        /* Custom Controls */
+        .controls-layer { position: absolute; inset: 0; background: rgba(0,0,0,0.4); display: flex; flex-direction: column; justify-content: space-between; padding: 15px; transition: opacity 0.3s; }
+        .controls-layer.hidden { opacity: 0; pointer-events: none; }
+        
+        .top-bar { display: flex; align-items: center; gap: 15px; }
+        .back-icon { font-size: 22px; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.5)); }
+        .vid-title { font-size: 16px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+
+        .center-play { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 50px; opacity: 0.8; }
+        
+        .bottom-bar { display: flex; flex-direction: column; gap: 10px; }
+        .seek-bar-container { width: 100%; height: 20px; display: flex; align-items: center; cursor: pointer; }
+        .seek-bg { width: 100%; height: 4px; background: rgba(255,255,255,0.3); border-radius: 2px; position: relative; }
+        .seek-fill { height: 100%; background: var(--primary); width: 0%; border-radius: 2px; position: relative; }
+        .seek-thumb { position: absolute; right: -6px; top: -4px; width: 12px; height: 12px; background: var(--primary); border-radius: 50%; display: none; }
+        .seek-bar-container:active .seek-thumb { display: block; transform: scale(1.2); }
+
+        .btn-row { display: flex; justify-content: space-between; align-items: center; padding: 0 10px; }
+        .control-icon { font-size: 24px; padding: 10px; cursor: pointer; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.8)); }
+        
+        /* Admin & Panels */
+        #adminLoginModal, #uploadPanel, #qualityModal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85%; max-width: 320px; background: #1a1a1a; padding: 20px; border-radius: 8px; z-index: 3000; box-shadow: 0 10px 40px rgba(0,0,0,0.8); border: 1px solid #333; }
+        
+        input, select { width: 100%; padding: 12px; margin: 8px 0; background: #333; border: 1px solid #444; color: white; border-radius: 4px; }
+        .btn { width: 100%; padding: 12px; background: var(--primary); color: white; border: none; border-radius: 4px; font-weight: bold; cursor: pointer; margin-top: 10px; }
+        
+        /* Floating Upload Button (Visible only to Admin) */
+        #fabUpload { display: none; position: fixed; bottom: 20px; right: 20px; background: var(--primary); width: 50px; height: 50px; border-radius: 50%; justify-content: center; align-items: center; box-shadow: 0 4px 10px rgba(0,0,0,0.5); z-index: 100; cursor: pointer; }
+        
+        /* Toast */
+        #toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #fff; color: #000; padding: 10px 20px; border-radius: 4px; font-size: 14px; font-weight: bold; opacity: 0; transition: 0.3s; pointer-events: none; z-index: 6000; }
+        #toast.show { opacity: 1; bottom: 100px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">STREAMFLIX</div>
+        <i class="fas fa-user-circle" style="font-size: 24px; color:#ddd;" onclick="openAdminLogin()"></i>
+    </header>
+
+    <div class="tabs">
+        <button class="tab-btn active" onclick="filterBy('All')">All</button>
+        <button class="tab-btn" onclick="filterBy('Movie')">Movies</button>
+        <button class="tab-btn" onclick="filterBy('Web Series')">TV Shows</button>
+        <button class="tab-btn" onclick="filterBy('Anime')">Anime</button>
+        <button class="tab-btn" onclick="showDownloads()">Downloads</button>
+    </div>
+
+    <div class="container">
+        <div id="sectionName" class="section-title">Trending Now</div>
+        <div id="loadingMsg" style="text-align:center; color:#555; margin-top:20px;">Loading content...</div>
+        <div class="movie-grid" id="moviesContainer"></div>
+    </div>
+
+    <div id="videoContainer">
+        <div class="video-wrapper" id="videoWrapper">
+            <video id="myVideo" playsinline></video>
+            
+            <div class="controls-layer" id="controlsLayer">
+                <div class="top-bar">
+                    <i class="fas fa-arrow-left back-icon" onclick="closePlayer()"></i>
+                    <span class="vid-title" id="playerTitle">Movie Title</span>
+                </div>
+
+                <div class="center-play" onclick="togglePlay()">
+                    <i class="fas fa-play" id="centerIcon"></i>
+                </div>
+
+                <div class="bottom-bar">
+                    <div class="btn-row">
+                        <i class="fas fa-undo-10 control-icon" onclick="skip(-10)"></i>
+                        <i class="fas fa-pause control-icon" id="bottomPlayBtn" onclick="togglePlay()"></i>
+                        <i class="fas fa-redo-10 control-icon" onclick="skip(10)"></i>
+                        <i class="fas fa-expand control-icon" onclick="toggleFull()"></i>
+                    </div>
+                    <div class="seek-bar-container" onclick="seek(event)">
+                        <div class="seek-bg">
+                            <div class="seek-fill" id="seekFill"></div>
+                            <div class="seek-thumb"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="qualityModal">
+        <h3 style="margin-top:0;">Download</h3>
+        <button class="btn" style="background:#333; margin-bottom:5px;" onclick="startDL('1080p')">Full HD (1080p)</button>
+        <button class="btn" style="background:#333; margin-bottom:5px;" onclick="startDL('720p')">Standard (720p)</button>
+        <button class="btn" style="background:transparent; color:#888;" onclick="document.getElementById('qualityModal').style.display='none'">Cancel</button>
+    </div>
+
+    <div id="adminLoginModal">
+        <h3>Admin Login</h3>
+        <p style="font-size:12px; color:#888;">Enter email registered in Firebase</p>
+        <input id="adminEmail" type="email" placeholder="Email">
+        <input id="adminPass" type="password" placeholder="Password">
+        <button class="btn" onclick="login()">Access Panel</button>
+        <button class="btn" style="background:#333" onclick="document.getElementById('adminLoginModal').style.display='none'">Close</button>
+    </div>
+
+    <div id="uploadPanel">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3>Upload Content</h3>
+            <span onclick="logout()" style="color:var(--primary); cursor:pointer; font-weight:bold;">Logout</span>
+        </div>
+        <input id="mTitle" placeholder="Title">
+        <select id="mCategory"><option>Movie</option><option>Web Series</option><option>Anime</option></select>
+        <input id="mImage" placeholder="Image Link (Poster)">
+        <input id="mVideo" placeholder="Video Link (Direct MP4)">
+        <button class="btn" onclick="upload()">Upload Now</button>
+        <button class="btn" style="background:#333" onclick="document.getElementById('uploadPanel').style.display='none'">Close</button>
+    </div>
+
+    <div id="fabUpload" onclick="document.getElementById('uploadPanel').style.display='block'">
+        <i class="fas fa-plus" style="color:white; font-size:24px;"></i>
+    </div>
+
+    <div id="toast">Message</div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, orderBy, query } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+        // --- FIREBASE CONFIG ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyBDa20jTUIgo2ESnhpNPNRyfVa53Sb1GwM",
+            authDomain: "streamflix-8bd98.firebaseapp.com",
+            projectId: "streamflix-8bd98",
+            storageBucket: "streamflix-8bd98.firebasestorage.app",
+            messagingSenderId: "158744079238",
+            appId: "1:158744079238:web:6983668a4e5ac27f511a07"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        // --- YOUR ADMIN EMAIL (UPDATED) ---
+        const ADMIN_EMAIL = "Devilmaster7070@gmail.com"; 
+
+        let allData = [], isAdmin = false, tempItem = null;
+        let myDownloads = JSON.parse(localStorage.getItem('dl')) || [];
+
+        // --- AUTO ADMIN DETECTION ---
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                // Case Insensitive Check
+                if(user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
+                    isAdmin = true;
+                    showToast("Welcome Admin");
+                    document.getElementById('fabUpload').style.display = 'flex'; // Show + button
+                    document.getElementById('adminLoginModal').style.display = 'none';
+                }
+            } else {
+                isAdmin = false;
+                document.getElementById('fabUpload').style.display = 'none';
+                document.getElementById('uploadPanel').style.display = 'none';
+            }
+            render(allData);
+        });
+
+        // --- FUNCTIONS ---
+        window.openAdminLogin = () => {
+            if(isAdmin) {
+                showToast("You are already Admin");
+                document.getElementById('uploadPanel').style.display = 'block';
+            } else {
+                document.getElementById('adminLoginModal').style.display = 'block';
+            }
+        }
+
+        window.login = () => {
+            const e = document.getElementById('adminEmail').value.trim();
+            const p = document.getElementById('adminPass').value;
+            signInWithEmailAndPassword(auth, e, p)
+            .catch(err => alert("Login Failed: " + err.message));
+        }
+
+        window.upload = async () => {
+            const t = document.getElementById('mTitle').value;
+            const v = document.getElementById('mVideo').value;
+            if(t && v) {
+                showToast("Uploading...");
+                await addDoc(collection(db, "movies"), {
+                    title: t, category: document.getElementById('mCategory').value,
+                    image: document.getElementById('mImage').value, video: v, timestamp: Date.now()
+                });
+                location.reload();
+            } else { alert("Title and Video are required!"); }
+        }
+
+        async function load() {
+            try {
+                const q = query(collection(db, "movies"), orderBy("timestamp", "desc"));
+                const snap = await getDocs(q);
+                document.getElementById('loadingMsg').style.display = 'none';
+                allData = [];
+                snap.forEach(d => allData.push({ id: d.id, ...d.data() }));
+                render(allData);
+            } catch(e) { document.getElementById('loadingMsg').innerText = "Offline / Empty"; }
+        }
+
+        function render(list, isDL = false) {
+            const box = document.getElementById('moviesContainer');
+            box.innerHTML = "";
+            list.forEach(m => {
+                box.innerHTML += `
+                    <div class="movie-card" onclick="${isDL ? '' : `openPlayer('${m.video}', '${m.title}')`}">
+                        <img src="${m.image}" class="lazy-img" onload="this.classList.add('loaded')" onerror="this.src='https://via.placeholder.com/200x300?text=No+Image'">
+                        <div class="card-overlay">
+                            <i class="fas fa-play" style="color:white; font-size:30px;"></i>
+                        </div>
+                        ${isAdmin && !isDL ? `<i class="fas fa-trash" style="position:absolute; top:5px; right:5px; color:red; z-index:10; background:rgba(0,0,0,0.5); padding:5px; border-radius:50%;" onclick="event.stopPropagation(); del('${m.id}')"></i>` : ''}
+                        ${!isDL ? `<i class="fas fa-download" style="position:absolute; bottom:5px; right:5px; color:white; z-index:10; padding:5px;" onclick="event.stopPropagation(); prepDL('${m.video}', '${m.title}')"></i>` : ''}
+                    </div>
+                `;
+            });
+        }
+
+        // --- NETFLIX PLAYER LOGIC ---
+        const vid = document.getElementById('myVideo');
+        const controls = document.getElementById('controlsLayer');
+        const playCenter = document.getElementById('centerIcon');
+        const playBottom = document.getElementById('bottomPlayBtn');
+        const fill = document.getElementById('seekFill');
+        let hideTimer;
+
+        window.openPlayer = (u, t) => {
+            document.getElementById('videoContainer').style.display = 'flex';
+            document.getElementById('playerTitle').innerText = t;
+            vid.src = u;
+            vid.play();
+            resetControls();
+        }
+
+        window.closePlayer = () => {
+            document.getElementById('videoContainer').style.display = 'none';
+            vid.pause();
+            vid.src = "";
+        }
+
+        window.togglePlay = () => {
+            if(vid.paused) {
+                vid.play();
+                playCenter.className = "fas fa-pause"; // Temporary feedback
+                setTimeout(()=>playCenter.style.display="none", 200);
+                playBottom.className = "fas fa-pause";
+            } else {
+                vid.pause();
+                playCenter.style.display = "block";
+                playCenter.className = "fas fa-play";
+                playBottom.className = "fas fa-play";
+                showControls();
+            }
+        }
+
+        window.skip = (sec) => {
+            vid.currentTime += sec;
+            showControls();
+        }
+
+        vid.addEventListener('timeupdate', () => {
+            const pct = (vid.currentTime / vid.duration) * 100;
+            fill.style.width = pct + "%";
+        });
+
+        // Toggle Controls on Tap
+        document.getElementById('videoWrapper').addEventListener('click', (e) => {
+            if(e.target.tagName !== 'I') { // Don't toggle if icon clicked
+                if(controls.classList.contains('hidden')) showControls();
+                else hideControls();
+            }
+        });
+
+        function showControls() {
+            controls.classList.remove('hidden');
+            clearTimeout(hideTimer);
+            hideTimer = setTimeout(hideControls, 3000); // Auto hide after 3s
+        }
+        function hideControls() { if(!vid.paused) controls.classList.add('hidden'); }
+        function resetControls() { showControls(); }
+
+        window.toggleFull = () => {
+            if(!document.fullscreenElement) document.getElementById('videoContainer').requestFullscreen();
+            else document.exitFullscreen();
+        }
+
+        window.seek = (e) => {
+            const bar = e.currentTarget;
+            const pos = (e.offsetX / bar.offsetWidth) * vid.duration;
+            vid.currentTime = pos;
+        }
+
+        // --- DL & UTILS ---
+        window.prepDL = (v, t) => {
+            tempItem = { video:v, title:t };
+            document.getElementById('qualityModal').style.display = 'block';
+        }
+        window.startDL = () => {
+            window.open(tempItem.video, '_blank');
+            if(!myDownloads.some(m=>m.title===tempItem.title)) {
+                myDownloads.push(tempItem);
+                localStorage.setItem('dl', JSON.stringify(myDownloads));
+            }
+            document.getElementById('qualityModal').style.display = 'none';
+        }
+
+        window.del = async(id) => { if(confirm("Delete?")) { await deleteDoc(doc(db,"movies",id)); load(); } }
+        
+        window.showToast = (m) => {
+            const t = document.getElementById('toast');
+            t.innerText = m; t.className = "show"; setTimeout(()=>t.className="", 3000);
+        }
+        
+        window.logout = () => signOut(auth);
+        
+        window.filterBy = (c) => {
+            document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+            event.target.classList.add('active');
+            render(c==='All'?allData:allData.filter(m=>m.category===c));
+        }
+
+        window.showDownloads = () => { render(myDownloads, true); }
+
+        load();
+    </script>
+</body>
+</html>
